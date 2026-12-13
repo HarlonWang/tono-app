@@ -142,8 +142,8 @@ class LoginbaseAuthManager(
     override suspend fun ensureSession(): Boolean {
         if (client.accessToken() != null) return true
         // 会话被动失效不走 signOut()，上一个账号的本地档案还留着：邮箱不清，新建的游客会被认成已登录；
-        // 商店身份不清，接下来的购买会记到上一个账号名下
-        clearLocalUser()
+        // 商店身份不清，接下来的购买会记到上一个账号名下。聊天模型的选择不属于账号档案，不跟着清
+        clearAccountCache()
         return try {
             client.signInAsGuest()
             // 插件可能缓存着「没有 token」，不清的话下一个请求要先吃一次 401 再走刷新
@@ -159,21 +159,26 @@ class LoginbaseAuthManager(
     }
 
     /**
-     * 登录面板验码成功后调用。[wasProGuest]：验码前是不是「已是 Pro 的游客」。
+     * 登录面板验码成功后调用。[guestMayOwnPurchase]：验码前是不是「可能在商店买过的游客」
+     * （已是 Pro，或刚付完款还在等 webhook 落库）。
      *
      * 验码时库会带上游客会话，服务端要么把邮箱绑到这个游客账号上（user_id 不变，订阅原地不动），
      * 要么切到该邮箱已有的账号——后一种情况订阅还挂在原游客账号上，要靠恢复购买让 RevenueCat
-     * 把它转给当前账号（服务端收 TRANSFER webhook 挪行）。两种情况客户端分不出来，也不需要分：
-     * 登录后同步一次，本来是 Pro 现在不是了，就是后一种。
+     * 把它转给当前账号（服务端收 TRANSFER webhook 挪行）。登录后同步一次，user_id 变了就是后一种；
+     * 目标账号本身已是 Pro（别的来源）也照样恢复，否则那笔商店订阅会一直留在没人用的游客账号上。
      */
-    fun onSignedIn(email: String, wasProGuest: Boolean) {
+    fun onSignedIn(email: String, guestMayOwnPurchase: Boolean) {
         // 会话从游客换成了邮箱账号却没经过登出，ktor 插件里缓存的还是游客的 token（服务端不吊销旧会话，它仍然有效）
         clearAuthTokenCache()
+        val previousUserId = StoreBilling.currentUserId
         globalSettingsManager.setUserEmail(email)
-        if (!wasProGuest || !StoreBilling.available) return
+        if (!guestMayOwnPurchase || !StoreBilling.available) return
         scope.launch {
             val users = UserRepository()
-            if (users.syncMe() == null || globalSettingsManager.currentIsPro()) return@launch
+            val me = users.syncMe() ?: return@launch
+            // 进程刚起、还没同步过时拿不到原 user_id，退回按「Pro 掉了」判断
+            val switched = previousUserId?.let { it != me.userId } ?: !globalSettingsManager.currentIsPro()
+            if (!switched) return@launch
             if (StoreBilling.restore() == true) {
                 ProCheckout.reconcile { users.syncMe() != null && globalSettingsManager.currentIsPro() }
             }
@@ -212,10 +217,15 @@ class LoginbaseAuthManager(
     }
 
     private fun clearLocalUser() {
+        clearAccountCache()
+        globalSettingsManager.followServerDefault()
+    }
+
+    /** 只清账号档案（商店身份、邮箱、Pro），不动聊天模型等偏好。 */
+    private fun clearAccountCache() {
         StoreBilling.reset()
         globalSettingsManager.setUserEmail(null)
         globalSettingsManager.setIsPro(false)
-        globalSettingsManager.followServerDefault()
     }
 
     override suspend fun getAccessToken(): String? = client.accessToken()

@@ -166,10 +166,11 @@ fun SubscriptionScreen(onBack: () -> Unit) {
 
     /**
      * 商店购买与恢复不要求登录（App Store 5.1.1(v)：内购前注册必须可选）：没有会话就静默建一个游客账号。
-     * RevenueCat 的 app_user_id 仍然必须是 user_id（服务端靠它归属订阅），所以建完要先 syncMe 拿到它。
+     * RevenueCat 的 app_user_id 仍然必须是 user_id（服务端靠它归属订阅），所以每次都先 syncMe 对齐到当前会话：
+     * 不能凭「之前同步过」跳过，游客刚登录到已有账号时，[StoreBilling] 里记的还是游客的 user_id。
      */
     suspend fun ensureStoreIdentity(): Boolean =
-        globalAuthManager.ensureSession() && (StoreBilling.identified || userRepository.syncMe() != null)
+        globalAuthManager.ensureSession() && userRepository.syncMe() != null
 
     fun subscribe() {
         if (!storeBilling && !requireSignIn()) return

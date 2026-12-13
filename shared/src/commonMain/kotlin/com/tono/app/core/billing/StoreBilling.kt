@@ -42,8 +42,8 @@ object StoreBilling {
 
     private var userId: String? = null
 
-    /** 本次进程里是否已拿到 user_id（[identify] 由 syncMe 调）；没有它不能下单也不能恢复。 */
-    val identified: Boolean get() = userId != null
+    /** 最近一次 [identify] 记下的 user_id（由 syncMe 调）；没有它不能下单也不能恢复。只用来比对账号有没有换，不代表它仍是当前会话。 */
+    val currentUserId: String? get() = userId
     private var packages: Map<String, Package> = emptyMap()
 
     private fun purchases(): Purchases {

@@ -163,6 +163,8 @@ has_edit_text && fail "没进到设置页——齿轮坐标可能已失效，这
 # 且恢复购买入口在。模拟器上商店价格通常拉不到，这里只验页面与文案，购买本身靠真机沙盒。
 echo "==> 订阅页（设置页的「升级 Pro」）"
 ui_text() { adb -s "$serial" shell cat /sdcard/smoke_ui.xml 2>/dev/null; }
+# 这一步验的是「未登录」路径：设备上留着登录态或 Pro 时页面长得不一样，放过去等于没验
+ui_text | grep -Eq 'text="(Sign in|登录)"' || fail "设置页没有登录入口——这台设备上留着登录态，未登录购买路径验不到；清掉应用数据后重跑"
 upgrade=$(ui_text | python3 -c '
 import re, sys
 m = re.search(r"text=\"(?:Upgrade to Pro|升级 Pro)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read())
@@ -171,7 +173,7 @@ if m:
     print((x1 + x2) // 2, (y1 + y2) // 2)
 ')
 if [ -z "$upgrade" ]; then
-  echo "  跳过：设置页没有「升级 Pro」（这台设备上的账号已是 Pro）"
+  fail "设置页没有「升级 Pro」——这台设备上留着 Pro 状态，未登录购买路径验不到；清掉应用数据后重跑"
 else
   # shellcheck disable=SC2086
   adb -s "$serial" shell input tap $upgrade

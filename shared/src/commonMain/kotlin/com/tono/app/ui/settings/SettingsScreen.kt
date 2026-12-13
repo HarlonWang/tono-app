@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import com.tono.app.auth.AuthState
 import com.tono.app.auth.LoginbaseAuthManager
 import com.tono.app.auth.globalAuthManager
+import com.tono.app.auth.hasSession
 import com.tono.app.core.ProPaywall
 import com.tono.app.core.billing.StoreBilling
 import com.tono.app.core.platform.openInSystemBrowser
@@ -61,7 +62,9 @@ const val REPORT_URL = "https://tonote.app/report"
 fun SettingsScreen(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
     val authState by globalAuthManager.authState.collectAsState()
     val email by globalSettingsManager.userEmail.collectAsState("")
-    val isPro by globalSettingsManager.isPro.collectAsState(globalSettingsManager.currentIsPro())
+    val cachedPro by globalSettingsManager.isPro.collectAsState(globalSettingsManager.currentIsPro())
+    // 会话被动失效时本地的 Pro 缓存不会清：没有会话就不认它，否则已掉线的人看到「Pro 已开通」却没有升级入口
+    val isPro = cachedPro && authState.hasSession
     val scope = rememberCoroutineScope()
     val billing = remember { BillingRepository() }
     var confirmSignOut by remember { mutableStateOf(false) }
