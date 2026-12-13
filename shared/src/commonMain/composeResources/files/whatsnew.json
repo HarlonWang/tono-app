@@ -1,9 +1,11 @@
 {
-  "version": "0.8.1",
+  "version": "0.8.2",
   "zh": [
-    "首次使用前新增数据使用说明：列明哪些内容会发送给 AI 模型提供方，同意后再开始聊天"
+    "通过 App Store / Google Play 订阅 Pro 不再需要先登录",
+    "未登录也能恢复购买；登录后可在其他设备继续使用 Pro"
   ],
   "en": [
-    "New data-use notice on first launch: see what is shared with AI model providers and agree before you start chatting"
+    "Subscribe to Pro through the App Store or Google Play without signing in first",
+    "Restore purchases without an account; sign in to use Pro on your other devices"
   ]
 }
