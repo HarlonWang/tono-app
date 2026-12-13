@@ -41,6 +41,9 @@ object StoreBilling {
     val available: Boolean get() = storeApiKey != null
 
     private var userId: String? = null
+
+    /** 本次进程里是否已拿到 user_id（[identify] 由 syncMe 调）；没有它不能下单也不能恢复。 */
+    val identified: Boolean get() = userId != null
     private var packages: Map<String, Package> = emptyMap()
 
     private fun purchases(): Purchases {
@@ -98,9 +101,16 @@ object StoreBilling {
         }
     }
 
-    /** true 恢复到 Pro，false 没有可恢复的订阅，null 恢复失败。 */
+    /**
+     * true 恢复到 Pro，false 没有可恢复的订阅，null 恢复失败。
+     * 与 [purchase] 一样先等身份切到当前用户：恢复是把订阅转给「此刻的 app_user_id」，刚建的游客账号或刚切换的账号
+     * 若 logIn 还没完成，订阅会转到 RevenueCat 的匿名 ID 上，服务端收不到 TRANSFER。
+     */
     suspend fun restore(): Boolean? = try {
-        purchases().awaitRestore().entitlements.active.containsKey(ENTITLEMENT)
+        val uid = userId ?: return null
+        val p = purchases()
+        if (p.appUserID != uid) p.awaitLogIn(uid)
+        p.awaitRestore().entitlements.active.containsKey(ENTITLEMENT)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

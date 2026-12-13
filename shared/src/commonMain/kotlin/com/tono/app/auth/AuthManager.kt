@@ -4,6 +4,7 @@ import com.tono.app.core.analytics.AppEvent
 import com.tono.app.core.analytics.AuthAction
 import com.tono.app.core.analytics.setAnalyticsUser
 import com.tono.app.core.analytics.track
+import com.tono.app.core.ProCheckout
 import com.tono.app.core.billing.StoreBilling
 import com.tono.app.core.platform.getAppVersion
 import com.tono.app.core.platform.getDeviceInfo
@@ -11,14 +12,17 @@ import com.tono.app.core.platform.isIosPlatform
 import com.tono.app.core.platform.requestLanguage
 import com.tono.app.data.local.globalSettingsManager
 import com.tono.app.data.remote.API_HOST
+import com.tono.app.data.remote.UserRepository
 import com.tono.app.data.remote.clearAuthTokenCache
 import io.ktor.client.engine.HttpClientEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import wang.harlon.eventbase.Eventbase
 import wang.harlon.loginbase.AuthClient
@@ -32,8 +36,18 @@ sealed interface AuthState {
     /** 会话尚未从存储恢复，不等于未登录：据此下匿名结论并写进 UI 的地方要先等它落定。 */
     data object Unknown : AuthState
     data object LoggedOut : AuthState
+
+    /**
+     * 游客账号：有会话、账号还没有邮箱。未登录用户在商店购买或恢复购买时静默建的（App Store 5.1.1(v)：内购前注册必须可选）。
+     * **界面上按未登录对待**（显示登录入口、不出登出与删号），所以判断「已登录」的地方照旧只认 [LoggedIn]；
+     * 但请求照常带 token，Pro 也照常同步，要问「有没有会话」用 [hasSession]。
+     */
+    data object Guest : AuthState
     data object LoggedIn : AuthState
 }
+
+/** 有会话可用（邮箱账号或游客账号）：能带 token 请求、要同步 Pro。 */
+val AuthState.hasSession: Boolean get() = this is AuthState.LoggedIn || this is AuthState.Guest
 
 interface AuthManager {
     val isSupported: Boolean
@@ -43,6 +57,12 @@ interface AuthManager {
     fun signIn(source: String)
 
     fun signOut()
+
+    /**
+     * 确保有会话：已有就直接返回，没有就静默建游客账号。只给商店购买 / 恢复购买用，别的地方不该凭空建账号。
+     * 返回 false 表示建不出来（断网、限流、本构建不支持）。
+     */
+    suspend fun ensureSession(): Boolean = false
 
     /** 业务代码不该调它，鉴权由 [com.tono.app.data.remote.installTonoAuth] 统一处理。 */
     suspend fun getAccessToken(): String?
@@ -89,11 +109,18 @@ class LoginbaseAuthManager(
     private val _authState = MutableStateFlow<AuthState>(AuthState.Unknown)
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
+    // 登出是先清本地档案（含邮箱）再清令牌，中间有一瞬「有会话、没邮箱」。不拦住会被认成游客，
+    // 根部随之触发一次 syncMe，把刚清掉的邮箱和 Pro 又写回来
+    private val signingOut = MutableStateFlow(false)
+
     init {
         scope.launch {
             client.restore()
-            client.authState.collect { state ->
+            // 库不区分游客（它没有用户档案）：有会话而本地缓存的邮箱为空即游客。邮箱缓存由 syncMe 按服务端档案写，
+            // 登录面板验码成功时也会先写一次（见 onSignedIn），所以两路输入任一变化都要重算
+            combine(client.authState, globalSettingsManager.userEmail, signingOut, ::Triple).collect { (state, email, leaving) ->
                 if (state is LoginbaseState.SignedOut) {
+                    signingOut.value = false
                     // 挂在这里而不是只挂 signOut()：会话被动失效不走那条路，不清 user_id 会一直带在之后的匿名事件上
                     setAnalyticsUser(null)
                     clearAuthTokenCache()
@@ -102,8 +129,53 @@ class LoginbaseAuthManager(
                     LoginbaseState.Unknown -> AuthState.Unknown
                     is LoginbaseState.SignedOut -> AuthState.LoggedOut
                     // RefreshFailed 不是登出（库文档硬性要求），多半只是弱网
-                    LoginbaseState.SignedIn, is LoginbaseState.RefreshFailed -> AuthState.LoggedIn
+                    LoginbaseState.SignedIn, is LoginbaseState.RefreshFailed -> when {
+                        leaving -> AuthState.LoggedOut
+                        email.isBlank() -> AuthState.Guest
+                        else -> AuthState.LoggedIn
+                    }
                 }
+            }
+        }
+    }
+
+    override suspend fun ensureSession(): Boolean {
+        if (client.accessToken() != null) return true
+        // 会话被动失效不走 signOut()，上一个账号的本地档案还留着：邮箱不清，新建的游客会被认成已登录；
+        // 商店身份不清，接下来的购买会记到上一个账号名下
+        clearLocalUser()
+        return try {
+            client.signInAsGuest()
+            // 插件可能缓存着「没有 token」，不清的话下一个请求要先吃一次 401 再走刷新
+            clearAuthTokenCache()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalStateException) {
+            true // 并发的另一次调用已经建好会话
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * 登录面板验码成功后调用。[wasProGuest]：验码前是不是「已是 Pro 的游客」。
+     *
+     * 验码时库会带上游客会话，服务端要么把邮箱绑到这个游客账号上（user_id 不变，订阅原地不动），
+     * 要么切到该邮箱已有的账号——后一种情况订阅还挂在原游客账号上，要靠恢复购买让 RevenueCat
+     * 把它转给当前账号（服务端收 TRANSFER webhook 挪行）。两种情况客户端分不出来，也不需要分：
+     * 登录后同步一次，本来是 Pro 现在不是了，就是后一种。
+     */
+    fun onSignedIn(email: String, wasProGuest: Boolean) {
+        // 会话从游客换成了邮箱账号却没经过登出，ktor 插件里缓存的还是游客的 token（服务端不吊销旧会话，它仍然有效）
+        clearAuthTokenCache()
+        globalSettingsManager.setUserEmail(email)
+        if (!wasProGuest || !StoreBilling.available) return
+        scope.launch {
+            val users = UserRepository()
+            if (users.syncMe() == null || globalSettingsManager.currentIsPro()) return@launch
+            if (StoreBilling.restore() == true) {
+                ProCheckout.reconcile { users.syncMe() != null && globalSettingsManager.currentIsPro() }
             }
         }
     }
@@ -111,12 +183,18 @@ class LoginbaseAuthManager(
     override fun signIn(source: String) = LoginSheetBus.request(source)
 
     override fun signOut() {
+        signingOut.value = true
         scope.launch {
             // 本地清理排在 client.signOut() 前：后者要等 DELETE /sessions 返回
             clearLocalUser()
             track(AppEvent.SignedOut)
             setAnalyticsUser(null)
-            client.signOut()
+            try {
+                client.signOut()
+            } finally {
+                // 正常情况下收集处见到 SignedOut 就已复位；这里兜住库没走到 SignedOut 的情况，免得之后再登录也一直显示未登录
+                signingOut.value = false
+            }
         }
     }
 

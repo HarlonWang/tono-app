@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
-import com.tono.app.auth.AuthState
+import com.tono.app.auth.hasSession
 import com.tono.app.auth.globalAuthManager
 import com.tono.app.data.local.globalSettingsManager
 import com.tono.app.data.remote.AppConfig
@@ -76,7 +76,7 @@ fun App() {
     val authState by globalAuthManager.authState.collectAsState()
     val userRepository = remember { UserRepository() }
     LaunchedEffect(authState) {
-        if (authState is AuthState.LoggedIn) userRepository.syncMe()
+        if (authState.hasSession) userRepository.syncMe()
     }
     LaunchedEffect(Unit) {
         AppConfig.refresh()
@@ -165,12 +165,12 @@ fun App() {
     }
 }
 
-/** 回前台对账 Pro：只在已登录、非 Pro、且处于收银台对账窗口内才查。用户付完款回来停在哪页无法预期，故挂根部。 */
+/** 回前台对账 Pro：只在有会话（含游客账号）、非 Pro、且处于收银台对账窗口内才查。用户付完款回来停在哪页无法预期，故挂根部。 */
 @Composable
 private fun ProReconcileHost(userRepository: UserRepository) {
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) {
-        if (globalAuthManager.authState.value is AuthState.LoggedIn &&
+        if (globalAuthManager.authState.value.hasSession &&
             !globalSettingsManager.currentIsPro() && ProCheckout.shouldReconcile()
         ) {
             scope.launch {

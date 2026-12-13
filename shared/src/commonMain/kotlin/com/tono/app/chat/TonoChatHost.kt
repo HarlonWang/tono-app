@@ -19,9 +19,9 @@ import com.tono.app.ui.common.ProBadge
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import com.tono.app.ui.settings.REPORT_URL
 import wang.harlon.chatbase.host.ChatAiEvent
 import wang.harlon.chatbase.host.ChatAiOutcome
@@ -29,14 +29,21 @@ import wang.harlon.chatbase.host.ChatHost
 import wang.harlon.chatbase.host.ChatVoiceOutcome
 import wang.harlon.chatbase.host.chatHost
 
+/**
+ * chatbase 眼里的「已登录」是「服务端按账号档对待」，它据此放行发图等功能。游客账号没付费时服务端按匿名档算，
+ * 仍是未登录；买了 Pro 就得算已登录，否则付了费还被要求先登录才能发图（App Store 5.1.1(v)）。
+ */
+private fun AuthState.countsAsLoggedIn(isPro: Boolean) = this is AuthState.LoggedIn || (this is AuthState.Guest && isPro)
+
 private object TonoChatHost : ChatHost {
     override val apiBaseUrl = "$API_HOST/api"
     override val canSignIn: Boolean get() = globalAuthManager.isSupported
-    override fun isLoggedInNow() = globalAuthManager.authState.value is AuthState.LoggedIn
+    override fun isLoggedInNow() =
+        globalAuthManager.authState.value.countsAsLoggedIn(globalSettingsManager.currentIsPro())
 
     // 收集时才解析 globalAuthManager：初始化期求值会把 Noop 的 LoggedOut 永久钉死
     override val isLoggedIn: Flow<Boolean> = flow {
-        emitAll(globalAuthManager.authState.map { it is AuthState.LoggedIn })
+        emitAll(combine(globalAuthManager.authState, globalSettingsManager.isPro) { state, pro -> state.countsAsLoggedIn(pro) })
     }
 
     override fun signIn(source: String) = globalAuthManager.signIn(source)

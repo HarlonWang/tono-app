@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.tono.app.auth.AuthState
 import com.tono.app.auth.LoginSheetBus
 import com.tono.app.auth.LoginbaseAuthManager
 import com.tono.app.auth.globalAuthManager
@@ -33,6 +34,7 @@ import com.tono.app.core.analytics.AppEvent
 import com.tono.app.core.analytics.AuthAction
 import com.tono.app.core.analytics.AuthOutcome
 import com.tono.app.core.analytics.track
+import com.tono.app.data.local.globalSettingsManager
 import com.tono.app.resources.Res
 import com.tono.app.resources.login_code_expired
 import com.tono.app.resources.login_code_hint
@@ -138,9 +140,12 @@ private fun LoginSheet(onDismiss: () -> Unit) {
     fun verify() {
         error = null
         busy = true
+        // 验码前记下：之后同步出的 Pro 状态若掉了，说明订阅留在了原游客账号上（见 onSignedIn）
+        val wasProGuest = manager.authState.value is AuthState.Guest && globalSettingsManager.currentIsPro()
         scope.launch {
             runCatching { client.verifyCode(email.trim(), code) }
                 .onSuccess {
+                    manager.onSignedIn(email.trim().lowercase(), wasProGuest)
                     track(AppEvent.AuthFinished(AuthAction.SIGN_IN, AuthOutcome.SUCCESS, method = "email"), Eventbase.currentFlow())
                     onDismiss()
                 }

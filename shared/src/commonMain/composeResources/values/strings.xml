@@ -66,6 +66,7 @@
     <string name="paywall_ios_refund_note">Cancel anytime in Settings. Refunds are handled by Apple.</string>
     <string name="paywall_ios_disclosure">Payment will be charged to your Apple Account at confirmation of purchase. Your subscription renews automatically unless auto-renew is turned off at least 24 hours before the end of the current period. Manage or cancel anytime in Settings &gt; Apple Account &gt; Subscriptions.</string>
     <string name="paywall_store_restore">Restore Purchases</string>
+    <string name="paywall_store_sign_in_hint">Sign in to use Pro on your other devices.</string>
     <string name="paywall_store_restore_none">No subscription to restore.</string>
     <string name="paywall_store_restore_done">Your Pro subscription has been restored.</string>
     <string name="paywall_store_purchase_failed">The purchase didn't go through. Please try again.</string>

@@ -123,11 +123,19 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
                     title = { Text(stringResource(Res.string.settings_sign_in)) },
                     onClick = { globalAuthManager.signIn(ProPaywall.SOURCE_SETTINGS) },
                 )
+                // 游客账号（未登录时在商店买的）也可能是 Pro：照样显示状态与订阅管理，只是没有登出与删号
                 settingsItem(
-                    icon = Icons.Filled.Star,
-                    title = { Text(stringResource(Res.string.settings_pro_upgrade)) },
-                    onClick = { ProPaywall.open(ProPaywall.SOURCE_SETTINGS) },
+                    icon = if (isPro) Icons.Filled.WorkspacePremium else Icons.Filled.Star,
+                    title = { Text(stringResource(if (isPro) Res.string.settings_pro_active else Res.string.settings_pro_upgrade)) },
+                    onClick = if (isPro) null else ({ ProPaywall.open(ProPaywall.SOURCE_SETTINGS) }),
                 )
+                if (manageSubscription != null) {
+                    settingsItem(
+                        icon = Icons.Filled.Lock,
+                        title = { Text(stringResource(Res.string.settings_manage_subscription)) },
+                        onClick = manageSubscription,
+                    )
+                }
             }
         }
         SettingsGroup(title = stringResource(Res.string.settings_group_support)) {

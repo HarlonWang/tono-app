@@ -66,6 +66,7 @@
     <string name="paywall_ios_refund_note">可随时在系统设置中取消，退款由 Apple 处理。</string>
     <string name="paywall_ios_disclosure">确认购买后将通过你的 Apple 账户扣款。订阅会自动续期，除非在当前周期结束前至少 24 小时关闭自动续订。可随时在「设置 &gt; Apple 账户 &gt; 订阅」中管理或取消。</string>
     <string name="paywall_store_restore">恢复购买</string>
+    <string name="paywall_store_sign_in_hint">登录后可在其他设备使用 Pro。</string>
     <string name="paywall_store_restore_none">没有找到可恢复的订阅</string>
     <string name="paywall_store_restore_done">已恢复你的 Pro 订阅</string>
     <string name="paywall_store_purchase_failed">购买未完成，请稍后再试</string>

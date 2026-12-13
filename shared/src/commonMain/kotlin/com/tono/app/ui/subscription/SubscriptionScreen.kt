@@ -74,6 +74,8 @@ import com.tono.app.resources.paywall_store_purchase_failed
 import com.tono.app.resources.paywall_store_restore
 import com.tono.app.resources.paywall_store_restore_done
 import com.tono.app.resources.paywall_store_restore_none
+import com.tono.app.resources.paywall_store_sign_in_hint
+import com.tono.app.resources.settings_sign_in
 import com.tono.app.resources.paywall_store_terms
 import com.tono.app.resources.settings_manage_subscription
 import com.tono.app.resources.paywall_cta_sign_in
@@ -155,21 +157,29 @@ fun SubscriptionScreen(onBack: () -> Unit) {
         if (attempt != null) ProCheckout.markActivated(attempt)
     }
 
-    /** 购买与恢复都要先登录：RevenueCat 的 app_user_id 必须是 loginbase user_id，服务端才认得这笔订阅。 */
+    /** Paddle 购买要先登录：收银台在网页上，订阅靠 user_id 经 custom_data 归到账号。 */
     fun requireSignIn(): Boolean {
         if (authState is AuthState.LoggedIn) return true
         globalAuthManager.signIn(SOURCE_PAYWALL)
         return false
     }
 
+    /**
+     * 商店购买与恢复不要求登录（App Store 5.1.1(v)：内购前注册必须可选）：没有会话就静默建一个游客账号。
+     * RevenueCat 的 app_user_id 仍然必须是 user_id（服务端靠它归属订阅），所以建完要先 syncMe 拿到它。
+     */
+    suspend fun ensureStoreIdentity(): Boolean =
+        globalAuthManager.ensureSession() && (StoreBilling.identified || userRepository.syncMe() != null)
+
     fun subscribe() {
-        if (!requireSignIn()) return
+        if (!storeBilling && !requireSignIn()) return
         error = null
         notice = null
         busy = true
         scope.launch {
             if (storeBilling) {
-                when (StoreBilling.purchase(plan)) {
+                val result = if (ensureStoreIdentity()) StoreBilling.purchase(plan) else StorePurchaseResult.Failed
+                when (result) {
                     StorePurchaseResult.Success -> {
                         ProCheckout.markOpened(plan)
                         awaitPro()
@@ -191,12 +201,11 @@ fun SubscriptionScreen(onBack: () -> Unit) {
     }
 
     fun restore() {
-        if (!requireSignIn()) return
         error = null
         notice = null
         busy = true
         scope.launch {
-            when (StoreBilling.restore()) {
+            when (if (ensureStoreIdentity()) StoreBilling.restore() else null) {
                 true -> {
                     awaitPro()
                     notice = restoreDone
@@ -261,6 +270,8 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                // 游客买的 Pro 只在这台设备上：提示可以登录，但不强制
+                if (storeBilling && authState is AuthState.Guest) SignInHint(store?.signInHint?.forLang(lang), enabled = true)
                 // 商店来源可跳各自系统的订阅管理；Paddle 来源在商店构建里只告知，不放任何外链
                 val manageUrl = StoreBilling.manageUrlOf(proSource)
                 if (manageUrl != null) {
@@ -306,9 +317,10 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                 if (busy) {
                     LoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
                 } else {
-                    val signedIn = authState is AuthState.LoggedIn
+                    // 商店结算不用先登录，按钮始终是「订阅」；Paddle 未登录时点下去是登录
+                    val canSubscribe = storeBilling || authState is AuthState.LoggedIn
                     Text(
-                        if (signedIn) paywall?.cta?.subscribe?.forLang(lang) ?: stringResource(Res.string.paywall_cta_subscribe)
+                        if (canSubscribe) paywall?.cta?.subscribe?.forLang(lang) ?: stringResource(Res.string.paywall_cta_subscribe)
                         else paywall?.cta?.signIn?.forLang(lang) ?: stringResource(Res.string.paywall_cta_sign_in),
                     )
                 }
@@ -317,6 +329,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                 TextButton(onClick = { restore() }, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text(store?.restore?.forLang(lang) ?: stringResource(Res.string.paywall_store_restore))
                 }
+                if (authState !is AuthState.LoggedIn) SignInHint(store?.signInHint?.forLang(lang), enabled = !busy)
                 StoreFooter(
                     refundNote = store?.refundNote?.forLang(lang)
                         ?: stringResource(if (ios) Res.string.paywall_ios_refund_note else Res.string.paywall_play_refund_note),
@@ -336,6 +349,21 @@ fun SubscriptionScreen(onBack: () -> Unit) {
 }
 
 private data class PlanOption(val plan: String, val price: String, val savingsPercent: Int?)
+
+/** 未登录（含游客账号）时的登录入口：说明登录的好处，不挡购买。Apple 允许这样提示，但注册必须可选。 */
+@Composable
+private fun SignInHint(text: String?, enabled: Boolean) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text ?: stringResource(Res.string.paywall_store_sign_in_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { globalAuthManager.signIn(SOURCE_PAYWALL) }, enabled = enabled) {
+            Text(stringResource(Res.string.settings_sign_in))
+        }
+    }
+}
 
 /** App Store 3.1.2 要求（Play 同样照做）：自动续费说明 + 隐私政策与使用条款（EULA）链接，紧贴购买按钮下方。 */
 @Composable
