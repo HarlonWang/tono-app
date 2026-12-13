@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 发布前冒烟：先查线上服务端与官网（客户端写死的接口和外链），再构建 play 渠道 release 包（R8 minify 与线上一致），
-# 装设备验证启动、同意页、聊天输入框渲染、进设置页不崩。打 tag 前必须跑一次并看到 PASS。用法：scripts/release-smoke.sh
+# 装设备验证启动、同意页、聊天输入框渲染、进设置页不崩、订阅页不要求先登录。打 tag 前必须跑一次并看到 PASS。用法：scripts/release-smoke.sh
 # 不发任何聊天消息，不消耗额度。
 # 设备：ANDROID_SERIAL 指定的那台；否则唯一在线的设备；都没有时启动 SMOKE_AVD，
 # 未设 SMOKE_AVD 且本机只有一个 AVD 就启动它。多台在线或多个 AVD 时不猜，报错列出供选。
@@ -159,7 +159,33 @@ sleep 4
 check_alive "设置页渲染"
 # 设置页没有输入框：还看得到 EditText 说明没点中入口，这一步等于没验
 has_edit_text && fail "没进到设置页——齿轮坐标可能已失效，这一步等于没验"
+# 商店结算不得以登录为购买前提（App Store 5.1.1(v)，两端同一套页面）：未登录进订阅页，主按钮必须是「订阅」而不是「登录后订阅」，
+# 且恢复购买入口在。模拟器上商店价格通常拉不到，这里只验页面与文案，购买本身靠真机沙盒。
+echo "==> 订阅页（设置页的「升级 Pro」）"
+ui_text() { adb -s "$serial" shell cat /sdcard/smoke_ui.xml 2>/dev/null; }
+# 这一步验的是「未登录」路径：设备上留着登录态或 Pro 时页面长得不一样，放过去等于没验
+ui_text | grep -Eq 'text="(Sign in|登录)"' || fail "设置页没有登录入口——这台设备上留着登录态，未登录购买路径验不到；清掉应用数据后重跑"
+upgrade=$(ui_text | python3 -c '
+import re, sys
+m = re.search(r"text=\"(?:Upgrade to Pro|升级 Pro)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read())
+if m:
+    x1, y1, x2, y2 = map(int, m.groups())
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+')
+if [ -z "$upgrade" ]; then
+  fail "设置页没有「升级 Pro」——这台设备上留着 Pro 状态，未登录购买路径验不到；清掉应用数据后重跑"
+else
+  # shellcheck disable=SC2086
+  adb -s "$serial" shell input tap $upgrade
+  sleep 5
+  check_alive "订阅页渲染"
+  has_edit_text || true # 只为重新 dump 界面，订阅页本来就没有输入框
+  ui_text | grep -Eq 'text="(Restore Purchases|恢复购买)"' || fail "订阅页没有恢复购买入口——没进到订阅页，或 play 渠道没走商店结算"
+  ui_text | grep -Eq 'text="(Sign in to subscribe|登录后订阅)"' && fail "订阅页主按钮要求先登录——商店购买不能以登录为前提"
+  echo "  ok: 订阅页不要求先登录，恢复购买入口在"
+  adb -s "$serial" shell input keyevent 4
+fi
 adb -s "$serial" shell input keyevent 4
 adb -s "$serial" shell rm -f /sdcard/smoke_ui.xml >/dev/null 2>&1 || true
 
-echo "PASS: 线上接口与外链正常，release 包启动、聊天页与设置页均无崩溃。可以打 tag 发布。"
+echo "PASS: 线上接口与外链正常，release 包启动、聊天页、设置页与订阅页均无崩溃。可以打 tag 发布。"

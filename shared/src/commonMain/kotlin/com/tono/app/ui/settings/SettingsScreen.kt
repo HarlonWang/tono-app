@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import com.tono.app.auth.AuthState
 import com.tono.app.auth.LoginbaseAuthManager
 import com.tono.app.auth.globalAuthManager
+import com.tono.app.auth.hasSession
 import com.tono.app.core.ProPaywall
 import com.tono.app.core.billing.StoreBilling
 import com.tono.app.core.platform.openInSystemBrowser
@@ -61,7 +62,9 @@ const val REPORT_URL = "https://tonote.app/report"
 fun SettingsScreen(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
     val authState by globalAuthManager.authState.collectAsState()
     val email by globalSettingsManager.userEmail.collectAsState("")
-    val isPro by globalSettingsManager.isPro.collectAsState(globalSettingsManager.currentIsPro())
+    val cachedPro by globalSettingsManager.isPro.collectAsState(globalSettingsManager.currentIsPro())
+    // 会话被动失效时本地的 Pro 缓存不会清：没有会话就不认它，否则已掉线的人看到「Pro 已开通」却没有升级入口
+    val isPro = cachedPro && authState.hasSession
     val scope = rememberCoroutineScope()
     val billing = remember { BillingRepository() }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -123,11 +126,19 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
                     title = { Text(stringResource(Res.string.settings_sign_in)) },
                     onClick = { globalAuthManager.signIn(ProPaywall.SOURCE_SETTINGS) },
                 )
+                // 游客账号（未登录时在商店买的）也可能是 Pro：照样显示状态与订阅管理，只是没有登出与删号
                 settingsItem(
-                    icon = Icons.Filled.Star,
-                    title = { Text(stringResource(Res.string.settings_pro_upgrade)) },
-                    onClick = { ProPaywall.open(ProPaywall.SOURCE_SETTINGS) },
+                    icon = if (isPro) Icons.Filled.WorkspacePremium else Icons.Filled.Star,
+                    title = { Text(stringResource(if (isPro) Res.string.settings_pro_active else Res.string.settings_pro_upgrade)) },
+                    onClick = if (isPro) null else ({ ProPaywall.open(ProPaywall.SOURCE_SETTINGS) }),
                 )
+                if (manageSubscription != null) {
+                    settingsItem(
+                        icon = Icons.Filled.Lock,
+                        title = { Text(stringResource(Res.string.settings_manage_subscription)) },
+                        onClick = manageSubscription,
+                    )
+                }
             }
         }
         SettingsGroup(title = stringResource(Res.string.settings_group_support)) {

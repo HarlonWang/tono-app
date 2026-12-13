@@ -87,6 +87,7 @@ data class StorePaywallRemoteConfig(
     @SerialName("purchase_failed") val purchaseFailed: LocalizedText? = null,
     @SerialName("pro_via_web") val proViaWeb: LocalizedText? = null,
     val manage: LocalizedText? = null,
+    @SerialName("sign_in_hint") val signInHint: LocalizedText? = null,
 )
 
 @Serializable
