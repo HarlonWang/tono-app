@@ -35,6 +35,10 @@ sealed class AppEvent(
     data class VoiceInput(val outcome: VoiceInputOutcome, val durationMs: Long? = null) :
         AppEvent("voice_input", mapOf("outcome" to outcome, "duration_ms" to durationMs))
 
+    /** Pro 月度额度的三个节点：提示快用完 / 请求因用完被拦 / 点了「用默认模型继续」；被拦那次的 [AiCompleted] 照发 */
+    data class AllowanceNotice(val step: AllowanceStep) :
+        AppEvent("allowance_notice", mapOf("step" to step))
+
     data class AuthStarted(val action: AuthAction, val method: String, val source: String) :
         AppEvent("auth_started", mapOf("action" to action, "method" to method, "source" to source))
 
@@ -66,6 +70,8 @@ enum class AiKind { CHAT }
 enum class AiOutcome { OK, ERROR, INTERRUPTED }
 
 enum class VoiceInputOutcome { SENT, CANCELLED, TOO_SHORT, EMPTY, ERROR, PERMISSION_DENIED, PRO_GATE }
+
+enum class AllowanceStep { LOW, EXHAUSTED, SWITCHED_TO_DEFAULT }
 
 enum class AuthAction { SIGN_IN }
 

@@ -34,6 +34,7 @@
     <string name="settings_pro_upgrade">Upgrade to Pro</string>
     <string name="settings_manage_subscription">Manage subscription</string>
     <string name="settings_delete_account">Delete account</string>
+    <string name="settings_group_quota">AI usage</string>
     <string name="settings_group_support">Help &amp; safety</string>
     <string name="settings_report">Report content</string>
     <string name="delete_account_title">Delete account</string>

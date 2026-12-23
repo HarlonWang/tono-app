@@ -18,6 +18,7 @@ private const val CHAT_MODEL_KEY = "prefs_chat_model"
 private const val CHAT_IMAGES_MAX_KEY = "prefs_chat_images_max"
 private const val CHAT_IMAGES_PER_KB_KEY = "prefs_chat_images_per_kb"
 private const val CHAT_VOICE_MAX_MS_KEY = "prefs_chat_voice_max_ms"
+private const val ALLOWANCE_NOTICED_PERIOD_KEY = "prefs_allowance_noticed_period"
 private const val CHECKOUT_OPENED_AT_KEY = "prefs_checkout_opened_at"
 private const val AI_DATA_CONSENT_KEY = "prefs_ai_data_consent_version"
 
@@ -50,6 +51,10 @@ class SettingsManager(private val settings: ObservableSettings) {
     fun currentChatModelChoice(): String = settings.getString(CHAT_MODEL_KEY, FOLLOW_SERVER_DEFAULT)
     fun pinChatModel(id: String) = settings.putString(CHAT_MODEL_KEY, id)
     fun followServerDefault() = settings.putString(CHAT_MODEL_KEY, FOLLOW_SERVER_DEFAULT)
+
+    /** 已提示过「月度额度快用完」的那一期，值由 chatbase-kmp 给，原样存取；没提示过为 null */
+    fun currentAllowanceNoticedPeriod(): String? = settings.getStringOrNull(ALLOWANCE_NOTICED_PERIOD_KEY)
+    fun setAllowanceNoticedPeriod(period: String) = settings.putString(ALLOWANCE_NOTICED_PERIOD_KEY, period)
 
     fun chatImagesMaxCount(): Int = settings.getInt(CHAT_IMAGES_MAX_KEY, 9)
     fun chatImagesPerImageJpegKb(): Int = settings.getInt(CHAT_IMAGES_PER_KB_KEY, 280)

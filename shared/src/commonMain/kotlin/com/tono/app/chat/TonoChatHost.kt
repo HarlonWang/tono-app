@@ -6,6 +6,7 @@ import com.tono.app.auth.globalAuthManager
 import com.tono.app.core.ProPaywall
 import com.tono.app.core.analytics.AiKind
 import com.tono.app.core.analytics.AiOutcome
+import com.tono.app.core.analytics.AllowanceStep
 import com.tono.app.core.analytics.AppEvent
 import com.tono.app.core.analytics.VoiceInputOutcome
 import com.tono.app.core.analytics.track
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.flow
 import com.tono.app.ui.settings.REPORT_URL
 import wang.harlon.chatbase.host.ChatAiEvent
 import wang.harlon.chatbase.host.ChatAiOutcome
+import wang.harlon.chatbase.host.ChatAllowanceStep
 import wang.harlon.chatbase.host.ChatHost
 import wang.harlon.chatbase.host.ChatVoiceOutcome
 import wang.harlon.chatbase.host.chatHost
@@ -61,6 +63,8 @@ private object TonoChatHost : ChatHost {
     override fun imagesMaxCount() = globalSettingsManager.chatImagesMaxCount()
     override fun imagesPerImageJpegKb() = globalSettingsManager.chatImagesPerImageJpegKb()
     override fun voiceMaxDurationMs() = globalSettingsManager.chatVoiceMaxDurationMs()
+    override fun allowanceNoticedPeriod() = globalSettingsManager.currentAllowanceNoticedPeriod()
+    override fun markAllowanceNoticed(period: String) = globalSettingsManager.setAllowanceNoticedPeriod(period)
     override fun installId() = globalSettingsManager.getOrCreateInstallId()
     override suspend fun requestLang(): String = requestLanguage()
 
@@ -94,6 +98,13 @@ private object TonoChatHost : ChatHost {
                     ChatVoiceOutcome.PRO_GATE -> VoiceInputOutcome.PRO_GATE
                 },
                 durationMs = event.durationMs,
+            )
+            is ChatAiEvent.AllowanceNotice -> AppEvent.AllowanceNotice(
+                step = when (event.step) {
+                    ChatAllowanceStep.LOW -> AllowanceStep.LOW
+                    ChatAllowanceStep.EXHAUSTED -> AllowanceStep.EXHAUSTED
+                    ChatAllowanceStep.SWITCHED_TO_DEFAULT -> AllowanceStep.SWITCHED_TO_DEFAULT
+                },
             )
         },
     )
