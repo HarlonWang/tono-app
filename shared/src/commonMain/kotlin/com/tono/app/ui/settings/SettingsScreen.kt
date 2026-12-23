@@ -44,12 +44,14 @@ import com.tono.app.resources.settings_sign_out_confirm
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import com.tono.app.resources.settings_group_account
+import com.tono.app.resources.settings_group_quota
 import com.tono.app.resources.settings_group_support
 import com.tono.app.resources.settings_report
 import wang.harlon.appsettings.ui.SettingsGroup
 import wang.harlon.appsettings.GeneralSettingsGroup
 import wang.harlon.appsettings.SettingsScreen as AppSettingsScreen
 import wang.harlon.appsettings.ui.SettingsPage
+import wang.harlon.chatbase.ui.ChatQuotaPanel
 
 const val PRIVACY_URL = "https://tonote.app/privacy"
 const val TERMS_URL = "https://tonote.app/terms"
@@ -140,6 +142,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
                     )
                 }
             }
+        }
+        SettingsGroup(title = stringResource(Res.string.settings_group_quota)) {
+            settingsItem(title = { ChatQuotaPanel() })
         }
         SettingsGroup(title = stringResource(Res.string.settings_group_support)) {
             settingsItem(
