@@ -6,6 +6,7 @@ import com.tono.app.core.analytics.setAnalyticsUser
 import com.tono.app.core.analytics.track
 import com.tono.app.core.ProCheckout
 import com.tono.app.core.billing.StoreBilling
+import com.tono.app.core.billing.StoreRestoreResult
 import com.tono.app.core.platform.getAppVersion
 import com.tono.app.core.platform.getDeviceInfo
 import com.tono.app.core.platform.isIosPlatform
@@ -53,8 +54,8 @@ interface AuthManager {
     val isSupported: Boolean
     val authState: StateFlow<AuthState>
 
-    /** 请求登录：发布到 [LoginSheetBus]，由 App 根部弹登录面板。 */
-    fun signIn(source: String)
+    /** 请求登录：发布到 [LoginSheetBus]，由 App 根部弹登录面板。[onSuccess] 只在这次登录成功后调用，放弃登录即作废。 */
+    fun signIn(source: String, onSuccess: () -> Unit = {})
 
     fun signOut()
 
@@ -73,7 +74,7 @@ interface AuthManager {
 object NoopAuthManager : AuthManager {
     override val isSupported: Boolean = false
     override val authState: StateFlow<AuthState> = MutableStateFlow(AuthState.LoggedOut)
-    override fun signIn(source: String) {}
+    override fun signIn(source: String, onSuccess: () -> Unit) {}
     override fun signOut() {}
     override suspend fun getAccessToken(): String? = null
 }
@@ -85,14 +86,26 @@ object LoginSheetBus {
     private val _request = MutableStateFlow<String?>(null)
     val request: StateFlow<String?> = _request
 
-    fun request(source: String) {
+    private var onSuccess: () -> Unit = {}
+
+    fun request(source: String, onSuccess: () -> Unit = {}) {
+        this.onSuccess = onSuccess
         _request.value = source
         // 开一条 flow 串起本次登录，终态 auth_finished 用 Eventbase.currentFlow() 接回同一个漏斗
         track(AppEvent.AuthStarted(AuthAction.SIGN_IN, method = "email", source = source), Eventbase.startFlow())
     }
 
+    /** 收起面板；还没登录成功的话，这次请求的 onSuccess 随之作废。 */
     fun clear() {
         _request.value = null
+        onSuccess = {}
+    }
+
+    /** 登录成功：先收起面板，再接着做被登录打断的事。 */
+    fun complete() {
+        val resume = onSuccess
+        clear()
+        resume()
     }
 }
 
@@ -179,13 +192,13 @@ class LoginbaseAuthManager(
             // 进程刚起、还没同步过时拿不到原 user_id，退回按「Pro 掉了」判断
             val switched = previousUserId?.let { it != me.userId } ?: !globalSettingsManager.currentIsPro()
             if (!switched) return@launch
-            if (StoreBilling.restore() == true) {
+            if (StoreBilling.restore() == StoreRestoreResult.Restored) {
                 ProCheckout.reconcile { users.syncMe() != null && globalSettingsManager.currentIsPro() }
             }
         }
     }
 
-    override fun signIn(source: String) = LoginSheetBus.request(source)
+    override fun signIn(source: String, onSuccess: () -> Unit) = LoginSheetBus.request(source, onSuccess)
 
     override fun signOut() {
         signingOut.value = true

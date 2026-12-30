@@ -3,6 +3,7 @@
     <string name="common_back">返回</string>
     <string name="common_cancel">取消</string>
 
+    <string name="chat_suggest_image">问问这张图</string>
     <string name="chat_suggest_what_can_you_do">你能做什么？</string>
     <string name="chat_suggest_what_can_you_do_prompt">你能帮我做些什么？举几个例子。</string>
 

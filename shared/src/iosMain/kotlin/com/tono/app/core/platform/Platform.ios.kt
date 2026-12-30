@@ -2,7 +2,9 @@ package com.tono.app.core.platform
 
 import platform.Foundation.NSBundle
 import platform.Foundation.NSLocale
+import platform.Foundation.NSTimeZone
 import platform.Foundation.NSURL
+import platform.Foundation.localTimeZone
 import platform.Foundation.preferredLanguages
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDevice
@@ -18,6 +20,8 @@ actual fun getSystemLanguage(): String {
 }
 
 actual fun getSystemLocaleTag(): String = NSLocale.preferredLanguages.firstOrNull() as? String ?: "en"
+
+actual fun getTimeZoneId(): String = NSTimeZone.localTimeZone.name
 
 actual fun getDeviceInfo(): String {
     val device = UIDevice.currentDevice

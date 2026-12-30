@@ -3,8 +3,16 @@
     <string name="common_back">Back</string>
     <string name="common_cancel">Cancel</string>
 
+    <string name="chat_suggest_image">Ask about a photo</string>
     <string name="chat_suggest_what_can_you_do">What can you do?</string>
     <string name="chat_suggest_what_can_you_do_prompt">What can you help me with? Give a few examples.</string>
+    <!-- 只给菲律宾用户看，不翻译；prompt 是填进输入框的开头，改了要同步改「菲律宾写歌实验.md」里的读数 SQL -->
+    <string name="chat_suggest_ph_chords">Lagyan ng chords ang lyrics ko</string>
+    <string name="chat_suggest_ph_chords_prompt">Lagyan mo ng chords, strumming pattern, at tips sa pagkanta ang lyrics na ito:</string>
+    <string name="chat_suggest_ph_lyrics">Gumawa ng lyrics</string>
+    <string name="chat_suggest_ph_lyrics_prompt">Isulat mo ako ng lyrics ng kanta tungkol sa</string>
+    <string name="chat_suggest_ph_polish">Pagandahin ang lyrics ko</string>
+    <string name="chat_suggest_ph_polish_prompt">Ayusin mo ang tugma at daloy ng lyrics na ito nang hindi binabago ang ibig sabihin:</string>
 
     <string name="login_title">Sign in</string>
     <string name="login_code_title">Enter the code</string>

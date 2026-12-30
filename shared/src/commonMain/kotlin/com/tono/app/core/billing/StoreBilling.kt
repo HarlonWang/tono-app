@@ -7,6 +7,7 @@ import com.revenuecat.purchases.kmp.ktx.awaitOfferings
 import com.revenuecat.purchases.kmp.ktx.awaitPurchase
 import com.revenuecat.purchases.kmp.ktx.awaitRestore
 import com.revenuecat.purchases.kmp.models.Package
+import com.revenuecat.purchases.kmp.models.PurchasesException
 import com.revenuecat.purchases.kmp.models.PurchasesTransactionException
 import kotlinx.coroutines.CancellationException
 
@@ -22,7 +23,27 @@ data class StorePlan(val plan: String, val price: String, val amountMicros: Long
 sealed interface StorePurchaseResult {
     data object Success : StorePurchaseResult
     data object Cancelled : StorePurchaseResult
-    data object Failed : StorePurchaseResult
+    data class Failed(val error: StoreError) : StorePurchaseResult
+}
+
+sealed interface StoreRestoreResult {
+    data object Restored : StoreRestoreResult
+    data object NothingToRestore : StoreRestoreResult
+    data class Failed(val error: StoreError) : StoreRestoreResult
+}
+
+/** 商店操作失败的归因，只用于埋点，不给用户看。取值见 [com.tono.app.core.analytics.AppEvent.CheckoutStep]。 */
+data class StoreError(val reason: String, val code: String? = null) {
+    companion object {
+        /** 建不了会话或同步不到 user_id，没走到商店 */
+        val SESSION = StoreError("session")
+
+        /** 选中的档位没有对应的商店商品 */
+        val PRODUCT = StoreError("product")
+
+        fun of(e: Exception) =
+            if (e is PurchasesException) StoreError("store", e.code.name) else StoreError("unknown")
+    }
 }
 
 /**
@@ -83,38 +104,39 @@ object StoreBilling {
         null
     }
 
-    suspend fun purchase(plan: String): StorePurchaseResult {
-        val uid = userId ?: return StorePurchaseResult.Failed
-        val pkg = packages[plan] ?: return StorePurchaseResult.Failed
+    /** [onSheetOpening] 在调起系统付款层之前回调一次；没走到那一步就失败的不回调。 */
+    suspend fun purchase(plan: String, onSheetOpening: () -> Unit): StorePurchaseResult {
+        val uid = userId ?: return StorePurchaseResult.Failed(StoreError.SESSION)
+        val pkg = packages[plan] ?: return StorePurchaseResult.Failed(StoreError.PRODUCT)
         return try {
             // identify 的 logIn 是异步的，下单前确保身份已切到当前用户，否则购买归到匿名 ID
             val p = purchases()
             if (p.appUserID != uid) p.awaitLogIn(uid)
+            onSheetOpening()
             p.awaitPurchase(pkg)
             StorePurchaseResult.Success
         } catch (e: PurchasesTransactionException) {
-            if (e.userCancelled) StorePurchaseResult.Cancelled else StorePurchaseResult.Failed
+            if (e.userCancelled) StorePurchaseResult.Cancelled else StorePurchaseResult.Failed(StoreError.of(e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            StorePurchaseResult.Failed
+            StorePurchaseResult.Failed(StoreError.of(e))
         }
     }
 
     /**
-     * true 恢复到 Pro，false 没有可恢复的订阅，null 恢复失败。
      * 与 [purchase] 一样先等身份切到当前用户：恢复是把订阅转给「此刻的 app_user_id」，刚建的游客账号或刚切换的账号
      * 若 logIn 还没完成，订阅会转到 RevenueCat 的匿名 ID 上，服务端收不到 TRANSFER。
      */
-    suspend fun restore(): Boolean? = try {
-        val uid = userId ?: return null
+    suspend fun restore(): StoreRestoreResult = try {
+        val uid = userId ?: return StoreRestoreResult.Failed(StoreError.SESSION)
         val p = purchases()
         if (p.appUserID != uid) p.awaitLogIn(uid)
-        p.awaitRestore().entitlements.active.containsKey(ENTITLEMENT)
+        if (p.awaitRestore().entitlements.active.containsKey(ENTITLEMENT)) StoreRestoreResult.Restored else StoreRestoreResult.NothingToRestore
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        null
+        StoreRestoreResult.Failed(StoreError.of(e))
     }
 
     /**

@@ -43,9 +43,15 @@ import androidx.compose.ui.unit.dp
 import com.tono.app.auth.AuthState
 import com.tono.app.auth.globalAuthManager
 import com.tono.app.core.ProCheckout
+import com.tono.app.core.analytics.AppEvent
+import com.tono.app.core.analytics.CheckoutStepKind
+import com.tono.app.core.analytics.RestoreOutcome
+import com.tono.app.core.analytics.track
 import com.tono.app.core.billing.StoreBilling
+import com.tono.app.core.billing.StoreError
 import com.tono.app.core.billing.StorePlan
 import com.tono.app.core.billing.StorePurchaseResult
+import com.tono.app.core.billing.StoreRestoreResult
 import com.tono.app.core.platform.isIosPlatform
 import com.tono.app.core.platform.openInSystemBrowser
 import com.tono.app.core.platform.requestLanguage
@@ -115,6 +121,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
     val storeBilling = StoreBilling.available
     val ios = remember { isIosPlatform() }
     val store = if (ios) paywall?.appStore else paywall?.playStore
+    val storeName = if (ios) "app_store" else "play_store" // 埋点值，与 tono-api 补发的成单事件同名
 
     var prices by remember { mutableStateOf<PricesResponse?>(null) }
     var storePlans by remember { mutableStateOf<List<StorePlan>?>(null) }
@@ -179,14 +186,24 @@ fun SubscriptionScreen(onBack: () -> Unit) {
         busy = true
         scope.launch {
             if (storeBilling) {
-                val result = if (ensureStoreIdentity()) StoreBilling.purchase(plan) else StorePurchaseResult.Failed
+                val picked = plan // 等待期间还能点别的档位，下单与埋点都以点下去那一刻为准
+                fun trackStep(step: CheckoutStepKind, e: StoreError? = null) =
+                    track(AppEvent.CheckoutStep(step, plan = picked, store = storeName, reason = e?.reason, code = e?.code))
+                val result = if (ensureStoreIdentity()) {
+                    StoreBilling.purchase(picked, onSheetOpening = { trackStep(CheckoutStepKind.OPENED) })
+                } else {
+                    StorePurchaseResult.Failed(StoreError.SESSION)
+                }
                 when (result) {
                     StorePurchaseResult.Success -> {
-                        ProCheckout.markOpened(plan)
+                        ProCheckout.startReconcileWindow()
                         awaitPro()
                     }
-                    StorePurchaseResult.Cancelled -> Unit
-                    StorePurchaseResult.Failed -> error = purchaseFailed
+                    StorePurchaseResult.Cancelled -> trackStep(CheckoutStepKind.CANCELED)
+                    is StorePurchaseResult.Failed -> {
+                        trackStep(CheckoutStepKind.FAILED, result.error)
+                        error = purchaseFailed
+                    }
                 }
             } else {
                 val checkout = billing.createCheckout(plan)
@@ -206,13 +223,20 @@ fun SubscriptionScreen(onBack: () -> Unit) {
         notice = null
         busy = true
         scope.launch {
-            when (if (ensureStoreIdentity()) StoreBilling.restore() else null) {
-                true -> {
+            when (val result = if (ensureStoreIdentity()) StoreBilling.restore() else StoreRestoreResult.Failed(StoreError.SESSION)) {
+                StoreRestoreResult.Restored -> {
+                    track(AppEvent.RestoreFinished(RestoreOutcome.RESTORED, storeName))
                     awaitPro()
                     notice = restoreDone
                 }
-                false -> notice = restoreNone
-                null -> error = purchaseFailed
+                StoreRestoreResult.NothingToRestore -> {
+                    track(AppEvent.RestoreFinished(RestoreOutcome.NONE, storeName))
+                    notice = restoreNone
+                }
+                is StoreRestoreResult.Failed -> {
+                    track(AppEvent.RestoreFinished(RestoreOutcome.ERROR, storeName, result.error.reason, result.error.code))
+                    error = purchaseFailed
+                }
             }
             busy = false
         }
