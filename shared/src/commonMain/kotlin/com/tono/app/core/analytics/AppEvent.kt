@@ -79,7 +79,7 @@ sealed class AppEvent(
         mapOf("step" to step, "plan" to plan, "attempt" to attempt, "store" to store, "reason" to reason, "code" to code),
     )
 
-    /** 恢复购买，一次点击恰好一条。[reason] 与 [code] 只在 outcome = error 时有，取值同 [CheckoutStep]。 */
+    /** 恢复购买，一次点击至多一条：等待途中离开订阅页就没有。[reason] 与 [code] 只在 outcome = error 时有，取值同 [CheckoutStep]。 */
     data class RestoreFinished(
         val outcome: RestoreOutcome,
         val store: String,

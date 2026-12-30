@@ -4,6 +4,7 @@ import com.tono.app.core.analytics.AppEvent
 import com.tono.app.core.analytics.CheckoutStepKind
 import com.tono.app.core.analytics.UpsellTarget
 import com.tono.app.core.analytics.track
+import com.tono.app.core.billing.StoreBilling
 import com.tono.app.data.local.globalSettingsManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -66,7 +67,8 @@ object ProCheckout {
     }
 
     fun markActivated(attempt: Int) {
-        track(AppEvent.CheckoutStep(CheckoutStepKind.RECONCILED, attempt = attempt))
+        val store = StoreBilling.storeName.takeIf { StoreBilling.available }
+        track(AppEvent.CheckoutStep(CheckoutStepKind.RECONCILED, attempt = attempt, store = store))
         globalSettingsManager.clearCheckoutOpenedAt()
         _activated.tryEmit(Unit)
     }

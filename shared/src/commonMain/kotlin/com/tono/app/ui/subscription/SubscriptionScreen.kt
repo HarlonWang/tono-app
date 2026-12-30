@@ -121,7 +121,6 @@ fun SubscriptionScreen(onBack: () -> Unit) {
     val storeBilling = StoreBilling.available
     val ios = remember { isIosPlatform() }
     val store = if (ios) paywall?.appStore else paywall?.playStore
-    val storeName = if (ios) "app_store" else "play_store" // 埋点值，与 tono-api 补发的成单事件同名
 
     var prices by remember { mutableStateOf<PricesResponse?>(null) }
     var storePlans by remember { mutableStateOf<List<StorePlan>?>(null) }
@@ -188,7 +187,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
             if (storeBilling) {
                 val picked = plan // 等待期间还能点别的档位，下单与埋点都以点下去那一刻为准
                 fun trackStep(step: CheckoutStepKind, e: StoreError? = null) =
-                    track(AppEvent.CheckoutStep(step, plan = picked, store = storeName, reason = e?.reason, code = e?.code))
+                    track(AppEvent.CheckoutStep(step, plan = picked, store = StoreBilling.storeName, reason = e?.reason, code = e?.code))
                 val result = if (ensureStoreIdentity()) {
                     StoreBilling.purchase(picked, onSheetOpening = { trackStep(CheckoutStepKind.OPENED) })
                 } else {
@@ -225,16 +224,16 @@ fun SubscriptionScreen(onBack: () -> Unit) {
         scope.launch {
             when (val result = if (ensureStoreIdentity()) StoreBilling.restore() else StoreRestoreResult.Failed(StoreError.SESSION)) {
                 StoreRestoreResult.Restored -> {
-                    track(AppEvent.RestoreFinished(RestoreOutcome.RESTORED, storeName))
+                    track(AppEvent.RestoreFinished(RestoreOutcome.RESTORED, StoreBilling.storeName))
                     awaitPro()
                     notice = restoreDone
                 }
                 StoreRestoreResult.NothingToRestore -> {
-                    track(AppEvent.RestoreFinished(RestoreOutcome.NONE, storeName))
+                    track(AppEvent.RestoreFinished(RestoreOutcome.NONE, StoreBilling.storeName))
                     notice = restoreNone
                 }
                 is StoreRestoreResult.Failed -> {
-                    track(AppEvent.RestoreFinished(RestoreOutcome.ERROR, storeName, result.error.reason, result.error.code))
+                    track(AppEvent.RestoreFinished(RestoreOutcome.ERROR, StoreBilling.storeName, result.error.reason, result.error.code))
                     error = purchaseFailed
                 }
             }

@@ -9,6 +9,7 @@ import com.revenuecat.purchases.kmp.ktx.awaitRestore
 import com.revenuecat.purchases.kmp.models.Package
 import com.revenuecat.purchases.kmp.models.PurchasesException
 import com.revenuecat.purchases.kmp.models.PurchasesTransactionException
+import com.tono.app.core.platform.isIosPlatform
 import kotlinx.coroutines.CancellationException
 
 /** App Store 的订阅管理页；不是外部购买链接，iOS 上可放（3.1.1 只禁外部购买）。 */
@@ -60,6 +61,9 @@ object StoreBilling {
     private const val ENTITLEMENT = "pro"
 
     val available: Boolean get() = storeApiKey != null
+
+    /** 埋点里的商店名，与 tono-api 补发的成单事件同名。只在 [available] 时有意义。 */
+    val storeName: String = if (isIosPlatform()) "app_store" else "play_store"
 
     private var userId: String? = null
 
