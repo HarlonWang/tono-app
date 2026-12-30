@@ -4,6 +4,7 @@ import com.tono.app.core.analytics.AppEvent
 import com.tono.app.core.analytics.CheckoutStepKind
 import com.tono.app.core.analytics.UpsellTarget
 import com.tono.app.core.analytics.track
+import com.tono.app.core.billing.StoreBilling
 import com.tono.app.data.local.globalSettingsManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -27,13 +28,19 @@ object ProPaywall {
     }
 }
 
-/** Paddle 收银台外跳 + 权益回流对账。权益要等 webhook 落库，必须轮询而不是查一次。 */
+/** 下单埋点 + 权益回流对账。权益要等 webhook 落库，必须轮询而不是查一次。 */
 object ProCheckout {
     private val RECONCILE_WINDOW = 30.minutes
     private val RETRY_DELAYS = listOf(0.seconds, 3.seconds, 8.seconds, 15.seconds)
 
+    /** Paddle：收银台已外跳。付没付款客户端不知道，所以同时打开对账窗口。 */
     fun markOpened(plan: String) {
         track(AppEvent.CheckoutStep(CheckoutStepKind.OPENED, plan = plan))
+        startReconcileWindow()
+    }
+
+    /** 商店：付款已成功、等 webhook 落库时才开窗口；窗口还被登录面板当作「游客可能买过」的依据，取消和失败不能开。 */
+    fun startReconcileWindow() {
         globalSettingsManager.setCheckoutOpenedAt(Clock.System.now().toEpochMilliseconds())
     }
 
@@ -60,7 +67,8 @@ object ProCheckout {
     }
 
     fun markActivated(attempt: Int) {
-        track(AppEvent.CheckoutStep(CheckoutStepKind.RECONCILED, attempt = attempt))
+        val store = StoreBilling.storeName.takeIf { StoreBilling.available }
+        track(AppEvent.CheckoutStep(CheckoutStepKind.RECONCILED, attempt = attempt, store = store))
         globalSettingsManager.clearCheckoutOpenedAt()
         _activated.tryEmit(Unit)
     }

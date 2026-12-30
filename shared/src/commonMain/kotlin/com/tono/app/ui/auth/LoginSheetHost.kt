@@ -67,14 +67,14 @@ import wang.harlon.loginbase.LoginbaseException
 fun LoginSheetHost() {
     val source by LoginSheetBus.request.collectAsState()
     if (source == null) return
-    LoginSheet(onDismiss = { LoginSheetBus.clear() })
+    LoginSheet(onDismiss = { LoginSheetBus.clear() }, onSuccess = { LoginSheetBus.complete() })
 }
 
 private enum class Step { EMAIL, CODE }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LoginSheet(onDismiss: () -> Unit) {
+private fun LoginSheet(onDismiss: () -> Unit, onSuccess: () -> Unit) {
     val manager = globalAuthManager as? LoginbaseAuthManager
     if (manager == null) {
         onDismiss()
@@ -150,7 +150,7 @@ private fun LoginSheet(onDismiss: () -> Unit) {
                 .onSuccess {
                     manager.onSignedIn(email.trim().lowercase(), guestMayOwnPurchase)
                     track(AppEvent.AuthFinished(AuthAction.SIGN_IN, AuthOutcome.SUCCESS, method = "email"), Eventbase.currentFlow())
-                    onDismiss()
+                    onSuccess()
                 }
                 .onFailure {
                     trackAuthFailure(it)

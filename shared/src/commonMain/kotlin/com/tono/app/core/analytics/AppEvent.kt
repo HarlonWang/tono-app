@@ -61,8 +61,31 @@ sealed class AppEvent(
     data class UpsellClicked(val source: String, val target: UpsellTarget) :
         AppEvent("upsell_clicked", mapOf("source" to source, "target" to target))
 
-    data class CheckoutStep(val step: CheckoutStepKind, val plan: String? = null, val attempt: Int? = null) :
-        AppEvent("checkout_step", mapOf("step" to step, "plan" to plan, "attempt" to attempt))
+    /**
+     * 订阅漏斗。[store]（app_store / play_store）只在商店结算时带，Paddle 不带，两条路分开读。
+     * 商店路的 opened 记在调起系统付款层之前，之后跟一条 canceled / failed，或由服务端补发 completed（付款途中离开订阅页或 App 被杀则没有下文）；
+     * failed 也可能没有前置的 opened：[reason] 为 session（建不了会话）/ product（商品没加载到）时付款层根本没弹出。
+     * [code] 是 RevenueCat 的错误码名，只在 reason = store 时有。
+     */
+    data class CheckoutStep(
+        val step: CheckoutStepKind,
+        val plan: String? = null,
+        val attempt: Int? = null,
+        val store: String? = null,
+        val reason: String? = null,
+        val code: String? = null,
+    ) : AppEvent(
+        "checkout_step",
+        mapOf("step" to step, "plan" to plan, "attempt" to attempt, "store" to store, "reason" to reason, "code" to code),
+    )
+
+    /** 恢复购买，一次点击至多一条：等待途中离开订阅页就没有。[reason] 与 [code] 只在 outcome = error 时有，取值同 [CheckoutStep]。 */
+    data class RestoreFinished(
+        val outcome: RestoreOutcome,
+        val store: String,
+        val reason: String? = null,
+        val code: String? = null,
+    ) : AppEvent("restore_finished", mapOf("outcome" to outcome, "store" to store, "reason" to reason, "code" to code))
 }
 
 enum class AiKind { CHAT }
@@ -79,5 +102,8 @@ enum class AuthOutcome { SUCCESS, ERROR }
 
 enum class UpsellTarget { PRO }
 
-/** completed 由服务端在 webhook 落库时补发，客户端只有前后两段。 */
-enum class CheckoutStepKind { OPENED, RECONCILED }
+/** completed 由服务端在 webhook 落库时补发，不在这里。canceled / failed 只有商店结算会发，Paddle 收银台在网页上，客户端看不到。 */
+enum class CheckoutStepKind { OPENED, CANCELED, FAILED, RECONCILED }
+
+/** none = 恢复流程走完，但这个商店账号下没有可恢复的订阅。 */
+enum class RestoreOutcome { RESTORED, NONE, ERROR }

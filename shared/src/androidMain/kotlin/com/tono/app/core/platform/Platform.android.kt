@@ -34,6 +34,8 @@ actual fun getSystemLanguage(): String = java.util.Locale.getDefault().language
 actual fun getSystemLocaleTag(): String =
     android.content.res.Resources.getSystem().configuration.locales[0].toLanguageTag()
 
+actual fun getTimeZoneId(): String = java.util.TimeZone.getDefault().id
+
 actual fun getDeviceInfo(): String =
     "Android ${Build.VERSION.RELEASE}; ${Build.MODEL}; channel=${ChannelHolder.get()}"
 

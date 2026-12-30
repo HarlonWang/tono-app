@@ -26,12 +26,11 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.tono.app.auth.hasSession
 import com.tono.app.auth.globalAuthManager
+import com.tono.app.chat.chatSuggestions
 import com.tono.app.data.local.globalSettingsManager
 import com.tono.app.data.remote.AppConfig
 import com.tono.app.data.remote.UserRepository
 import com.tono.app.resources.Res
-import com.tono.app.resources.chat_suggest_what_can_you_do
-import com.tono.app.resources.chat_suggest_what_can_you_do_prompt
 import com.tono.app.resources.settings_title
 import com.tono.app.ui.auth.LoginSheetHost
 import com.tono.app.ui.consent.AiDataConsentScreen
@@ -41,7 +40,6 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import wang.harlon.chatbase.model.ChatModelsProvider
 import wang.harlon.chatbase.ui.ChatScreen
-import wang.harlon.chatbase.ui.ChatSuggestion
 import com.tono.app.data.local.globalSettings
 import wang.harlon.appsettings.AboutScreen
 import wang.harlon.appsettings.AppSettingsRoot
@@ -139,12 +137,7 @@ fun App() {
                                         Icon(Icons.Filled.Settings, contentDescription = stringResource(Res.string.settings_title))
                                     }
                                 },
-                                suggestions = listOf(
-                                    ChatSuggestion(
-                                        label = stringResource(Res.string.chat_suggest_what_can_you_do),
-                                        prompt = stringResource(Res.string.chat_suggest_what_can_you_do_prompt),
-                                    ),
-                                ),
+                                suggestions = chatSuggestions(),
                             )
                         }
                         is Settings -> NavEntry(key) {

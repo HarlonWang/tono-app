@@ -49,6 +49,7 @@ private object TonoChatHost : ChatHost {
     }
 
     override fun signIn(source: String) = globalAuthManager.signIn(source)
+    override fun signIn(source: String, onSuccess: () -> Unit) = globalAuthManager.signIn(source, onSuccess)
     override fun openPaywall(source: String) = ProPaywall.open(source)
     override fun reportGeneratedImage(imageUrl: String) = openInSystemBrowser(REPORT_URL)
 
